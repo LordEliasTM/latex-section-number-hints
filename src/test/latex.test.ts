@@ -43,12 +43,23 @@ suite('parseToc', () => {
 			{ kind: 'section', number: '1.1', title: 'Goals' },
 		]);
 	});
+
+	test('reads part numbers written by standard classes', () => {
+		assert.deepStrictEqual(parseToc('\\contentsline {part}{I\\hspace {1em}Foundations}{1}{part.1}%'), [
+			{ kind: 'part', number: 'I', title: 'Foundations' },
+		]);
+	});
 });
 
 suite('normalizeTitle', () => {
 	test('strips commands, braces, and whitespace differences', () => {
 		assert.strictEqual(normalizeTitle('\\textbf{Fast}~and \\protect \\emph{Safe}'), normalizeTitle('Fast and  Safe'));
 		assert.strictEqual(normalizeTitle('A \\& B'), 'a & b');
+	});
+
+	test('matches the spacing LaTeX writes to the .toc', () => {
+		assert.strictEqual(normalizeTitle('A\\textbf{B}'), normalizeTitle('A\\textbf {B}'));
+		assert.strictEqual(normalizeTitle('Foo~Bar'), normalizeTitle('Foo\\protect \\nobreakspace {}Bar'));
 	});
 });
 
@@ -60,18 +71,28 @@ suite('matchSections', () => {
 		'\\contentsline {section}{\\numberline {2.1}Overview}{2}{}',
 		'\\contentsline {section}{\\numberline {2.2}Details}{2}{}',
 	].join('\n'));
+	const numbers = (source: string) => matchSections(parseSections(source), toc).map(m => m.entry.number);
 
-	test('anchors on chapter to disambiguate repeated titles', () => {
-		const sections = parseSections('\\chapter{Two}\n\\section{Overview}\n\\section{Details}');
-		assert.deepStrictEqual(matchSections(sections, toc).map(m => m.entry.number), ['2', '2.1', '2.2']);
+	test('matches every chapter of a single-file document', () => {
+		assert.deepStrictEqual(
+			numbers('\\chapter{One}\\section{Overview}\\chapter{Two}\\section{Overview}\\section{Details}'),
+			['1', '1.1', '2', '2.1', '2.2'],
+		);
 	});
 
-	test('without anchor, only unique titles match', () => {
-		const sections = parseSections('\\section{Overview}\n\\section{Details}');
-		assert.deepStrictEqual(matchSections(sections, toc).map(m => m.entry.number), ['2.2']);
+	test('uses the chapter to disambiguate repeated titles', () => {
+		assert.deepStrictEqual(numbers('\\chapter{Two}\\section{Overview}\\section{Details}'), ['2', '2.1', '2.2']);
+	});
+
+	test('uses neighbouring headings to disambiguate repeated titles', () => {
+		assert.deepStrictEqual(numbers('\\section{Overview}\\section{Details}'), ['2.1', '2.2']);
+	});
+
+	test('ambiguous headings get no hint', () => {
+		assert.deepStrictEqual(numbers('\\section{Overview}'), []);
 	});
 
 	test('outdated titles get no hint', () => {
-		assert.deepStrictEqual(matchSections(parseSections('\\section{Renamed}'), toc), []);
+		assert.deepStrictEqual(numbers('\\chapter{One}\\section{Renamed}\\chapter{Two}'), ['1', '2']);
 	});
 });

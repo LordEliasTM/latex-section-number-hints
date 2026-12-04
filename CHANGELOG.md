@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- Fix: only the first chapter got hints when a file contains several chapters.
+- Fix: repeated titles (e.g. "Overview" in every chapter) are disambiguated by neighbouring headings.
+- Fix: titles containing `~` or commands like `A\textbf{B}` didn't match the `.toc`.
+- Fix: `\part` numbers from standard classes (article, report, book) were not detected.
+- Also look for the `.toc` in LaTeX Workshop's `latex.outDir`.
+- Faster matching on large documents; parse results are reused while scrolling.
+
 ## [0.1.0] - 2026-09-07
 
 - Inlay hints for compiled part, chapter, section, subsection, and subsubsection numbers.

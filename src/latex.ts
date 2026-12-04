@@ -95,96 +95,125 @@ export function parseToc(toc: string): TocEntry[] {
 		if (!isSectionKind(kind)) {
 			continue;
 		}
-		const content = toc.slice(contentGroup.contentStart, contentGroup.contentEnd);
-		const numberline = content.indexOf('\\numberline');
-		if (numberline < 0) {
-			continue;
-		}
-		const numberGroup = readBraceGroup(content, numberline + '\\numberline'.length);
-		if (!numberGroup) {
-			continue;
-		}
-		const number = content.slice(numberGroup.contentStart, numberGroup.contentEnd).trim();
-		const title = content.slice(numberGroup.end).trim();
-		if (number) {
-			entries.push({ kind, number, title });
+		const numbered = splitNumber(kind, toc.slice(contentGroup.contentStart, contentGroup.contentEnd));
+		if (numbered?.number) {
+			entries.push({ kind, ...numbered });
 		}
 	}
 	return entries;
 }
 
 /**
- * Pairs source headings with TOC entries. If the source contains a part/chapter found in the TOC,
- * matching is done in order within that entry's subtree; otherwise only unambiguous titles match.
+ * Pairs source headings with TOC entries, assuming both appear in the same order. The source may be
+ * any contiguous excerpt of the document (e.g. an \input file). Ambiguous headings get no match.
  */
 export function matchSections(sections: SourceSection[], entries: TocEntry[]): SectionMatch[] {
-	if (sections.length === 0 || entries.length === 0) {
+	const positionsByKey = new Map<string, number[]>();
+	entries.forEach((entry, index) => {
+		const key = headingKey(entry.kind, entry.title);
+		const positions = positionsByKey.get(key);
+		if (positions) {
+			positions.push(index);
+		} else {
+			positionsByKey.set(key, [index]);
+		}
+	});
+	const candidates = sections.map(section => positionsByKey.get(headingKey(section.kind, section.title)) ?? []);
+	const first = candidates.findIndex(positions => positions.length > 0);
+	if (first < 0) {
 		return [];
 	}
-	const anchor = sections.findIndex(section => section.kind === 'part' || section.kind === 'chapter');
-	if (anchor >= 0) {
-		const entryIndex = entries.findIndex(entry => isSameHeading(sections[anchor], entry));
-		if (entryIndex >= 0) {
-			return matchInSubtree(sections, entries, anchor, entryIndex);
+
+	// Try every placement of the first matchable heading; prefer most matches, then the tightest span.
+	let best: Alignment[] = [];
+	for (const start of candidates[first]) {
+		const alignment = alignFrom(candidates, first, start);
+		const leader = best[0];
+		if (!leader || alignment.count > leader.count || (alignment.count === leader.count && alignment.span < leader.span)) {
+			best = [alignment];
+		} else if (alignment.count === leader.count && alignment.span === leader.span) {
+			best.push(alignment);
 		}
 	}
-	return matchUnique(sections, entries);
+
+	const matches: SectionMatch[] = [];
+	best[0].entryIndices.forEach((entryIndex, sectionIndex) => {
+		if (entryIndex >= 0 && best.every(alignment => alignment.entryIndices[sectionIndex] === entryIndex)) {
+			matches.push({ section: sections[sectionIndex], entry: entries[entryIndex] });
+		}
+	});
+	return matches;
 }
 
 export function normalizeTitle(title: string): string {
 	return title
-		.replace(/\\protect\b/g, '')
-		.replace(/\\(?:[a-zA-Z@]+)\*?(?:\s*\[[^\]]*\])?/g, '')
+		.replace(/\\nobreakspace\b\s*(?:\{\})?/g, '~')
+		// The .toc writes a space after control words (`\textbf {x}`), so consume it on both sides.
+		.replace(/\\[a-zA-Z@]+\*?\s*(?:\[[^\]]*\]\s*)?/g, '')
 		.replace(/\\([#$%&_{}])/g, '$1')
 		.replace(/[{}]/g, '')
 		.replace(/~/g, ' ')
 		.replace(/\s+/g, ' ')
 		.trim()
-		.toLocaleLowerCase();
+		.toLowerCase();
 }
 
-function matchInSubtree(sections: SourceSection[], entries: TocEntry[], sectionStart: number, entryStart: number): SectionMatch[] {
-	const level = SECTION_KINDS.indexOf(sections[sectionStart].kind);
-	let entryEnd = entries.length;
-	for (let i = entryStart + 1; i < entries.length; i++) {
-		if (SECTION_KINDS.indexOf(entries[i].kind) <= level) {
-			entryEnd = i;
-			break;
-		}
-	}
-
-	const matches: SectionMatch[] = [];
-	let cursor = entryStart;
-	for (let i = sectionStart; i < sections.length; i++) {
-		const section = sections[i];
-		const offset = entries.slice(cursor, entryEnd).findIndex(entry => isSameHeading(section, entry));
-		if (offset < 0) {
-			continue;
-		}
-		cursor += offset;
-		matches.push({ section, entry: entries[cursor] });
-		cursor++;
-	}
-	return matches;
+interface Alignment {
+	/** TOC entry index per source heading, or -1. */
+	entryIndices: number[];
+	count: number;
+	span: number;
 }
 
-function matchUnique(sections: SourceSection[], entries: TocEntry[]): SectionMatch[] {
-	const matches: SectionMatch[] = [];
-	const used = new Set<number>();
-	for (const section of sections) {
-		const candidates = entries
-			.map((entry, index) => ({ entry, index }))
-			.filter(({ entry, index }) => !used.has(index) && isSameHeading(section, entry));
-		if (candidates.length === 1) {
-			used.add(candidates[0].index);
-			matches.push({ section, entry: candidates[0].entry });
+/** Greedily assigns each heading after `first` to the next matching TOC entry. */
+function alignFrom(candidates: number[][], first: number, start: number): Alignment {
+	const entryIndices = new Array<number>(candidates.length).fill(-1);
+	entryIndices[first] = start;
+	let cursor = start;
+	let count = 1;
+	for (let i = first + 1; i < candidates.length; i++) {
+		const next = firstGreaterThan(candidates[i], cursor);
+		if (next !== undefined) {
+			entryIndices[i] = next;
+			cursor = next;
+			count++;
 		}
 	}
-	return matches;
+	return { entryIndices, count, span: cursor - start };
 }
 
-function isSameHeading(section: SourceSection, entry: TocEntry): boolean {
-	return section.kind === entry.kind && normalizeTitle(section.title) === normalizeTitle(entry.title);
+function firstGreaterThan(sorted: number[], value: number): number | undefined {
+	let low = 0;
+	let high = sorted.length;
+	while (low < high) {
+		const mid = (low + high) >>> 1;
+		if (sorted[mid] <= value) {
+			low = mid + 1;
+		} else {
+			high = mid;
+		}
+	}
+	return low < sorted.length ? sorted[low] : undefined;
+}
+
+function headingKey(kind: SectionKind, title: string): string {
+	return `${kind}\0${normalizeTitle(title)}`;
+}
+
+// Standard classes write parts as `\thepart\hspace{1em}Title` instead of using \numberline.
+const PART_NUMBER = /^\s*([^\s\\{}]+)\s*\\hspace\s*\{[^}]*\}/;
+
+function splitNumber(kind: SectionKind, content: string): { number: string; title: string } | undefined {
+	const numberline = content.indexOf('\\numberline');
+	if (numberline >= 0) {
+		const group = readBraceGroup(content, numberline + '\\numberline'.length);
+		return group && {
+			number: content.slice(group.contentStart, group.contentEnd).trim(),
+			title: content.slice(group.end).trim(),
+		};
+	}
+	const part = kind === 'part' ? PART_NUMBER.exec(content) : null;
+	return part ? { number: part[1], title: content.slice(part[0].length).trim() } : undefined;
 }
 
 function isSectionKind(value: string): value is SectionKind {

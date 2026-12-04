@@ -25,7 +25,7 @@ Root file, first match wins:
 TOC file, first match wins:
 
 1. `latexSectionNumberHints.tocFile`
-2. LaTeX Workshop `latex-workshop.latex.auxDir`
+2. LaTeX Workshop `latex-workshop.latex.auxDir` and `latex-workshop.latex.outDir`
 3. `<root dir>/.latex-build/<root>.toc`
 4. `<root dir>/<root>.toc`
 
