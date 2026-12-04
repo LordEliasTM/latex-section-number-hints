@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { matchSections, normalizeTitle, parseSections, parseToc } from '../latex';
+import { matchSections, normalizeTitle, parseAux, parseSections, parseToc } from '../latex';
 
 suite('parseSections', () => {
 	test('finds numbered headings with title offsets', () => {
@@ -47,6 +47,24 @@ suite('parseToc', () => {
 	test('reads part numbers written by standard classes', () => {
 		assert.deepStrictEqual(parseToc('\\contentsline {part}{I\\hspace {1em}Foundations}{1}{part.1}%'), [
 			{ kind: 'part', number: 'I', title: 'Foundations' },
+		]);
+	});
+});
+
+suite('parseAux', () => {
+	test('extracts toc entries and include references in order', () => {
+		const aux = [
+			'\\relax',
+			'\\@writefile{toc}{\\contentsline {chapter}{\\numberline {1}Intro}{7}{chapter.1}\\protected@file@percent }',
+			'\\@writefile{lof}{\\contentsline {figure}{\\numberline {1.1}Figure}{8}{figure.1.1}\\protected@file@percent }',
+			'\\@writefile{toc}{\\thispagestyle {empty}}',
+			'\\@input{chapters/basics.aux}',
+			'\\@writefile{toc}{\\contentsline {section}{\\numberline {3.1}Outlook}{20}{section.3.1}\\protected@file@percent }',
+		].join('\n');
+		assert.deepStrictEqual(parseAux(aux), [
+			{ entry: { kind: 'chapter', number: '1', title: 'Intro' } },
+			{ input: 'chapters/basics.aux' },
+			{ entry: { kind: 'section', number: '3.1', title: 'Outlook' } },
 		]);
 	});
 });

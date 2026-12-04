@@ -1,6 +1,6 @@
 # LaTeX Section Number Hints
 
-Shows compiled section numbers from the `.toc` file as inlay hints in LaTeX source.
+Shows compiled section numbers from the `.toc` (or `.aux`) file as inlay hints in LaTeX source.
 
 `\section{Requirements}` is displayed as `\section{4.1 Requirements}`. The file is not modified.
 
@@ -10,7 +10,7 @@ Shows compiled section numbers from the `.toc` file as inlay hints in LaTeX sour
 
 ## Requirements
 
-- Compile the document once so a `.toc` exists.
+- Compile the document once so a `.toc` or `.aux` exists.
 - `editor.inlayHints.enabled` must be on.
 
 ## Root and TOC discovery
@@ -22,12 +22,13 @@ Root file, first match wins:
 3. Nearest `main.tex` in a parent directory (up to the workspace folder)
 4. The current file
 
-TOC file, first match wins:
+TOC file: `latexSectionNumberHints.tocFile` if set. Otherwise `<root>.toc`, then `<root>.aux`, each searched in:
 
-1. `latexSectionNumberHints.tocFile`
-2. LaTeX Workshop `latex-workshop.latex.auxDir` and `latex-workshop.latex.outDir`
-3. `<root dir>/.latex-build/<root>.toc`
-4. `<root dir>/<root>.toc`
+1. LaTeX Workshop `latex-workshop.latex.auxDir` and `latex-workshop.latex.outDir`
+2. `<root dir>/.latex-build/`
+3. `<root dir>/`
+
+The `.aux` fallback works without `\tableofcontents` and follows `\include`d `.aux` files.
 
 ## Settings
 
@@ -35,7 +36,7 @@ TOC file, first match wins:
 | --- | --- | --- |
 | `latexSectionNumberHints.enabled` | `true` | Enable hints. |
 | `latexSectionNumberHints.rootFile` | `""` | Root `.tex`, relative to workspace folder. |
-| `latexSectionNumberHints.tocFile` | `""` | `.toc` path, relative to root directory. Supports `%DIR%`, `%DOCFILE%`, `${workspaceFolder}`. |
+| `latexSectionNumberHints.tocFile` | `""` | `.toc` or `.aux` path, relative to root directory. Supports `%DIR%`, `%DOCFILE%`, `${workspaceFolder}`. |
 
 ## Commands
 

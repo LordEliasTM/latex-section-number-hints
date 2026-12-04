@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0] - 2026-12-04
+
+- Fall back to `<root>.aux` when no `.toc` exists (e.g. no `\tableofcontents`). Follows `\include`d `.aux` files.
+- `latexSectionNumberHints.tocFile` accepts `.aux` files.
+
 ## [0.1.1] - 2026-12-04
 
 - Fix: only the first chapter got hints when a file contains several chapters.

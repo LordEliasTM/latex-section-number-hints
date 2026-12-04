@@ -3,7 +3,7 @@
 	"publisher": "local",
 	"displayName": "LaTeX Section Number Hints",
 	"description": "Shows compiled LaTeX section numbers as inlay hints in source files.",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
@@ -58,7 +58,7 @@
 					"type": "string",
 					"default": "",
 					"scope": "resource",
-					"description": "Optional generated .toc file. Relative paths are resolved from the root document directory. Leave empty to derive it from LaTeX Workshop's latex.auxDir setting."
+					"description": "Optional generated .toc or .aux file. Relative paths are resolved from the root document directory. Leave empty to search LaTeX Workshop's output directories for <root>.toc, then <root>.aux."
 				}
 			}
 		}

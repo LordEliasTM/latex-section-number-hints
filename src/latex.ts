@@ -103,6 +103,40 @@ export function parseToc(toc: string): TocEntry[] {
 	return entries;
 }
 
+export type AuxItem = { entry: TocEntry } | { input: string };
+
+/** Extracts `\@writefile{toc}` entries and `\@input` references (from `\include`) from a `.aux` file, in order. */
+export function parseAux(aux: string): AuxItem[] {
+	const items: AuxItem[] = [];
+	const pattern = /\\@(writefile|input)(?![a-zA-Z@])/g;
+	let match: RegExpExecArray | null;
+
+	while ((match = pattern.exec(aux)) !== null) {
+		const argument = readBraceGroup(aux, pattern.lastIndex);
+		if (!argument) {
+			continue;
+		}
+		pattern.lastIndex = argument.end;
+		const value = aux.slice(argument.contentStart, argument.contentEnd).trim();
+		if (match[1] === 'input') {
+			items.push({ input: value });
+			continue;
+		}
+		if (value !== 'toc') {
+			continue;
+		}
+		const content = readBraceGroup(aux, argument.end);
+		if (!content) {
+			continue;
+		}
+		pattern.lastIndex = content.end;
+		for (const entry of parseToc(aux.slice(content.contentStart, content.contentEnd))) {
+			items.push({ entry });
+		}
+	}
+	return items;
+}
+
 /**
  * Pairs source headings with TOC entries, assuming both appear in the same order. The source may be
  * any contiguous excerpt of the document (e.g. an \input file). Ambiguous headings get no match.
