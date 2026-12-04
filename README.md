@@ -1,14 +1,27 @@
+<div align="center">
+
 # LaTeX Section Number Hints
 
-Shows compiled section numbers from the `.toc` (or `.aux`) file as inlay hints in LaTeX source.
+**See your PDF’s section numbers right in VS Code.**
 
-<img width="768" height="228" alt="image" src="https://github.com/user-attachments/assets/80abaa00-868b-4e7f-8aa1-432774f7b37b" />
+[![Latest release](https://img.shields.io/github/v/release/LordEliasTM/latex-section-number-hints?logo=github)](https://github.com/LordEliasTM/latex-section-number-hints/releases/latest)
+[![CI](https://github.com/LordEliasTM/latex-section-number-hints/actions/workflows/ci.yml/badge.svg)](https://github.com/LordEliasTM/latex-section-number-hints/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-`\section{Requirements}` is displayed as `\section{4.1 Requirements}`. The file is not modified.
+<img width="768" height="228" alt="VS Code showing shaded inlay hints for LaTeX section 2 and subsections 2.1 and 2.2" src="https://github.com/user-attachments/assets/80abaa00-868b-4e7f-8aa1-432774f7b37b" />
 
-- Supports `\part`, `\chapter`, `\section`, `\subsection`, `\subsubsection`.
-- Starred commands are ignored.
-- Headings whose title doesn't match the compiled TOC get no hint.
+*The shaded numbers mark each heading’s place in the compiled document.*
+
+</div>
+
+When a reviewer points to section 2.2, you can spot the number beside the heading in your `.tex` file. The extension reads numbering from LaTeX’s `.toc` or `.aux` and displays it as editor-only inlay hints.
+
+Hints appear on unstarred `\part`, `\chapter`, `\section`, `\subsection`, and `\subsubsection` commands whose titles match the compiled output.
+
+## Install in VS Code
+
+1. Download the `.vsix` under **Assets** in the [latest GitHub release](https://github.com/LordEliasTM/latex-section-number-hints/releases/latest).
+2. In VS Code, run **Extensions: Install from VSIX…** from the Command Palette and select the downloaded file.
 
 ## Requirements
 
