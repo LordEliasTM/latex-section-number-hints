@@ -2,6 +2,8 @@
 
 Shows compiled section numbers from the `.toc` (or `.aux`) file as inlay hints in LaTeX source.
 
+<img width="768" height="228" alt="image" src="https://github.com/user-attachments/assets/80abaa00-868b-4e7f-8aa1-432774f7b37b" />
+
 `\section{Requirements}` is displayed as `\section{4.1 Requirements}`. The file is not modified.
 
 - Supports `\part`, `\chapter`, `\section`, `\subsection`, `\subsubsection`.
