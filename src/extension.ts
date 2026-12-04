@@ -1,0 +1,196 @@
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { matchSections, parseSections, parseToc, TocEntry } from './latex';
+import { expandLatexWorkshopPath, isInside, resolveTexPath } from './paths';
+
+const CONFIG_SECTION = 'latexSectionNumberHints';
+const TEX_ROOT_DIRECTIVE = /^\s*%\s*!\s*TEX\s+root\s*=\s*(.+?)\s*$/im;
+
+interface CachedToc {
+	mtime: number;
+	size: number;
+	entries: TocEntry[];
+}
+
+class SectionNumberHintsProvider implements vscode.InlayHintsProvider, vscode.Disposable {
+	private readonly changeEmitter = new vscode.EventEmitter<void>();
+	private readonly tocCache = new Map<string, CachedToc>();
+	readonly onDidChangeInlayHints = this.changeEmitter.event;
+
+	constructor(private readonly output: vscode.OutputChannel) {}
+
+	refresh(): void {
+		this.tocCache.clear();
+		this.changeEmitter.fire();
+	}
+
+	dispose(): void {
+		this.changeEmitter.dispose();
+	}
+
+	async provideInlayHints(document: vscode.TextDocument, range: vscode.Range, token: vscode.CancellationToken): Promise<vscode.InlayHint[]> {
+		if (!isEnabled(document.uri) || token.isCancellationRequested) {
+			return [];
+		}
+		try {
+			const tocUri = await findTocFile(document);
+			if (!tocUri || token.isCancellationRequested) {
+				return [];
+			}
+			const entries = await this.readToc(tocUri);
+			const sections = parseSections(document.getText());
+			const hints: vscode.InlayHint[] = [];
+			for (const { section, entry } of matchSections(sections, entries)) {
+				const position = document.positionAt(section.titleStart);
+				if (!range.contains(position)) {
+					continue;
+				}
+				const hint = new vscode.InlayHint(position, entry.number, vscode.InlayHintKind.Parameter);
+				hint.paddingRight = true;
+				hint.tooltip = `Compiled ${entry.kind} number from ${path.basename(tocUri.fsPath)}`;
+				hints.push(hint);
+			}
+			return hints;
+		} catch (error) {
+			this.output.appendLine(`Unable to provide hints for ${document.fileName}: ${String(error)}`);
+			return [];
+		}
+	}
+
+	private async readToc(uri: vscode.Uri): Promise<TocEntry[]> {
+		const stat = await vscode.workspace.fs.stat(uri);
+		const key = uri.toString();
+		const cached = this.tocCache.get(key);
+		if (cached?.mtime === stat.mtime && cached.size === stat.size) {
+			return cached.entries;
+		}
+		const entries = parseToc(await readText(uri));
+		this.tocCache.set(key, { mtime: stat.mtime, size: stat.size, entries });
+		return entries;
+	}
+}
+
+export function activate(context: vscode.ExtensionContext): void {
+	const output = vscode.window.createOutputChannel('LaTeX Section Number Hints');
+	const provider = new SectionNumberHintsProvider(output);
+	const tocWatcher = vscode.workspace.createFileSystemWatcher('**/*.toc');
+
+	context.subscriptions.push(
+		output,
+		provider,
+		vscode.languages.registerInlayHintsProvider({ language: 'latex', scheme: 'file' }, provider),
+		tocWatcher,
+		tocWatcher.onDidCreate(() => provider.refresh()),
+		tocWatcher.onDidChange(() => provider.refresh()),
+		tocWatcher.onDidDelete(() => provider.refresh()),
+		vscode.workspace.onDidChangeConfiguration(event => {
+			if (event.affectsConfiguration(CONFIG_SECTION) || event.affectsConfiguration('latex-workshop.latex.auxDir')) {
+				provider.refresh();
+			}
+		}),
+		vscode.commands.registerCommand('latex-section-number-hints.refresh', () => provider.refresh()),
+		vscode.commands.registerCommand('latex-section-number-hints.showStatus', () => showStatus(output)),
+	);
+	provider.refresh();
+}
+
+export function deactivate(): void {}
+
+async function showStatus(output: vscode.OutputChannel): Promise<void> {
+	const document = vscode.window.activeTextEditor?.document;
+	if (!document || document.languageId !== 'latex') {
+		vscode.window.showInformationMessage('Open a LaTeX document to inspect section number hints.');
+		return;
+	}
+	const rootUri = await findRootFile(document);
+	const tocUri = await findTocFile(document, rootUri);
+	if (!tocUri) {
+		vscode.window.showWarningMessage('No compiled .toc file was found for the active LaTeX document.');
+		return;
+	}
+	const entries = parseToc(await readText(tocUri));
+	const sections = parseSections(document.getText());
+	const message = `Matched ${matchSections(sections, entries).length} of ${sections.length} headings using ${tocUri.fsPath}`;
+	output.appendLine(`Root: ${rootUri.fsPath}`);
+	output.appendLine(message);
+	vscode.window.showInformationMessage(message);
+}
+
+function isEnabled(uri: vscode.Uri): boolean {
+	return vscode.workspace.getConfiguration(CONFIG_SECTION, uri).get('enabled', true);
+}
+
+/** Resolution order: `tocFile` setting, LaTeX Workshop `latex.auxDir`, `.latex-build/`, root directory. */
+async function findTocFile(document: vscode.TextDocument, rootUri?: vscode.Uri): Promise<vscode.Uri | undefined> {
+	rootUri ??= await findRootFile(document);
+	const workspaceDir = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath;
+	const rootDir = path.dirname(rootUri.fsPath);
+	const rootName = path.basename(rootUri.fsPath, path.extname(rootUri.fsPath));
+
+	const configured = vscode.workspace.getConfiguration(CONFIG_SECTION, document.uri).get('tocFile', '').trim();
+	if (configured) {
+		const uri = vscode.Uri.file(expandLatexWorkshopPath(configured, rootDir, rootName, workspaceDir));
+		return (await exists(uri)) ? uri : undefined;
+	}
+
+	const auxDir = vscode.workspace.getConfiguration('latex-workshop', document.uri).get('latex.auxDir', '');
+	const candidates = new Set([
+		auxDir ? expandLatexWorkshopPath(auxDir, rootDir, rootName, workspaceDir) : rootDir,
+		path.join(rootDir, '.latex-build'),
+		rootDir,
+	]);
+	for (const dir of candidates) {
+		const uri = vscode.Uri.file(path.join(dir, `${rootName}.toc`));
+		if (await exists(uri)) {
+			return uri;
+		}
+	}
+	return undefined;
+}
+
+/** Resolution order: `rootFile` setting, `%!TEX root` directive, nearest `main.tex` up to the workspace folder, the document itself. */
+async function findRootFile(document: vscode.TextDocument): Promise<vscode.Uri> {
+	const workspaceDir = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath;
+	const documentDir = path.dirname(document.uri.fsPath);
+
+	const configured = vscode.workspace.getConfiguration(CONFIG_SECTION, document.uri).get('rootFile', '').trim();
+	if (configured) {
+		return vscode.Uri.file(resolveTexPath(configured, workspaceDir ?? documentDir));
+	}
+
+	const directive = TEX_ROOT_DIRECTIVE.exec(document.getText())?.[1];
+	if (directive) {
+		return vscode.Uri.file(resolveTexPath(directive, documentDir));
+	}
+
+	if (path.basename(document.uri.fsPath).toLocaleLowerCase() === 'main.tex') {
+		return document.uri;
+	}
+
+	let dir = documentDir;
+	while (!workspaceDir || isInside(dir, workspaceDir)) {
+		const candidate = vscode.Uri.file(path.join(dir, 'main.tex'));
+		if (await exists(candidate)) {
+			return candidate;
+		}
+		const parent = path.dirname(dir);
+		if (parent === dir || dir === workspaceDir) {
+			break;
+		}
+		dir = parent;
+	}
+	return document.uri;
+}
+
+async function readText(uri: vscode.Uri): Promise<string> {
+	return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+}
+
+async function exists(uri: vscode.Uri): Promise<boolean> {
+	try {
+		await vscode.workspace.fs.stat(uri);
+		return true;
+	} catch {
+		return false;
+	}
+}
