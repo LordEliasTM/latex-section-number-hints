@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.1] - 2026-12-04
 
 - Fix: only the first chapter got hints when a file contains several chapters.
 - Fix: repeated titles (e.g. "Overview" in every chapter) are disambiguated by neighbouring headings.
