@@ -1,10 +1,11 @@
 {
 	"name": "latex-section-number-hints",
-	"publisher": "local",
+	"publisher": "LordElias",
 	"displayName": "LaTeX Section Number Hints",
 	"description": "Shows compiled LaTeX section numbers as inlay hints in source files.",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"license": "MIT",
+	"icon": "assets/icon.png",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/LordEliasTM/latex-section-number-hints.git"

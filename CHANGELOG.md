@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.1] - 2026-12-04
+
+- Add an extension icon.
+- Disclose the use of AI agents in the README.
+
 ## [0.2.0] - 2026-12-04
 
 - Fall back to `<root>.aux` when no `.toc` exists (e.g. no `\tableofcontents`). Follows `\include`d `.aux` files.

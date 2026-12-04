@@ -18,6 +18,10 @@ When a reviewer points to section 2.2, you can spot the number beside the headin
 
 Hints appear on unstarred `\part`, `\chapter`, `\section`, `\subsection`, and `\subsubsection` commands whose titles match the compiled output.
 
+## AI disclosure
+
+This project was created using AI agents, including the extension code, tests, documentation, and icon.
+
 ## Install in VS Code
 
 1. Download the `.vsix` under **Assets** in the [latest GitHub release](https://github.com/LordEliasTM/latex-section-number-hints/releases/latest).
